@@ -2318,5 +2318,114 @@
       updateBadges();
     });
   </script>
+  <script>
+(() => {
+  const MAX = 5;
+  const $ = id => document.getElementById(id);
+  const form = state.adminForm;
+  form.photos = [];
+
+  $('adminPhotoFile').multiple = true;
+  const url = $('adminPhotoUrl');
+  url.removeAttribute('oninput');
+  url.setAttribute('onchange', 'handlePhotoUrlInput(this.value)');
+  url.setAttribute('onkeydown', "if(event.key==='Enter'){event.preventDefault();this.blur()}");
+
+  let list = $('adminPhotoList');
+  if (!list) {
+    list = document.createElement('div');
+    list.id = 'adminPhotoList';
+    list.className = 'flex flex-wrap gap-2 mt-2';
+    $('adminPhotoFile').closest('.grid').after(list);
+  }
+
+  function render() {
+    list.innerHTML = form.photos.map((src, i) => `
+      <div style="text-align:center">
+        <img src="${src}" class="w-14 h-14 rounded-xl object-cover">
+        <button type="button" onclick="removeAdminPhoto(${i})" class="text-[11px] text-red-600">убрать</button>
+      </div>`).join('');
+  }
+
+  function add(src) {
+    if (form.photos.length >= MAX) { showToast('Максимум 5 фото'); return false; }
+    form.photos.push(src);
+    render();
+    return true;
+  }
+
+  function compress(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, 800 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * k);
+        c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(img.src);
+        resolve(c.toDataURL('image/jpeg', 0.84));
+      };
+      img.onerror = reject;
+      img.src = URL.createObjectURL(file);
+    });
+  }
+
+  window.handlePhotoUpload = async e => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    for (const f of files) {
+      try { if (!add(await compress(f))) break; }
+      catch { showToast('Не удалось загрузить фото'); }
+    }
+  };
+
+  window.handlePhotoUrlInput = v => {
+    v = v.trim();
+    if (/^https?:\/\//.test(v) && add(v)) url.value = '';
+  };
+
+  window.removeAdminPhoto = i => { form.photos.splice(i, 1); render(); };
+
+  window.clearAdminPhoto = () => {
+    form.photos = [];
+    form.photoData = '';
+    $('adminPhotoFile').value = '';
+    url.value = '';
+    render();
+  };
+
+  const publish = window.handleAdminAddProduct;
+  window.handleAdminAddProduct = e => {
+    const photos = [...form.photos];
+    const before = state.products.length;
+    form.photoData = photos[0] || '';
+    publish(e);
+    if (state.products.length > before) {
+      state.products[0].images = photos;
+      saveProductsToStorage();
+    }
+  };
+
+  const openDetail = window.openProductDetail;
+  window.openProductDetail = id => {
+    const old = $('detailGallery');
+    const pos = old && old.dataset.id === String(id) ? old.scrollLeft : 0;
+    openDetail(id);
+    const item = state.products.find(p => p.id === id);
+    if (!item || !item.images || item.images.length < 2) return;
+    const img = document.querySelector('#productDetailContent img');
+    img.outerHTML = `
+      <div id="detailGallery" data-id="${id}" class="no-scrollbar" style="display:flex;width:100%;height:100%;overflow-x:auto;scroll-snap-type:x mandatory">
+        ${item.images.map((src, i) => `
+          <div style="position:relative;flex:0 0 100%;height:100%;scroll-snap-align:start">
+            <img src="${src}" style="width:100%;height:100%;object-fit:cover">
+            <span style="position:absolute;right:8px;bottom:8px;background:#000a;color:#fff;font-size:11px;padding:2px 8px;border-radius:99px">${i + 1} / ${item.images.length}</span>
+          </div>`).join('')}
+      </div>`;
+    $('detailGallery').scrollLeft = pos;
+  };
+})();
+</script>
 
 </body></html>
