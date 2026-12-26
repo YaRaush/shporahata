@@ -2524,4 +2524,36 @@
   save();
   apply();
 })();
+
+</script><script>
+(() => {
+  const submit = window.submitCartOrder;
+
+  window.submitCartOrder = () => {
+    const before = state.orders.length;
+    submit();
+    if (state.orders.length === before) return;
+
+    const order = state.orders[0];
+    const lines = order.items.map((i, n) =>
+      `${n + 1}. ${i.brand} ${i.title}, размер ${i.size}, ${i.city} — ${formatPrice(i.price)}`
+    );
+    const message = [
+      `Здравствуйте! Хочу купить в ${state.storeName}:`,
+      ...lines,
+      `Итого: ${formatPrice(order.total)}`,
+      `Заказ №${order.id}`,
+      `Мой Telegram: ${order.buyerTelegram}`
+    ].join('\n');
+
+    const handle = state.managerTg.replace('@', '').trim();
+    const link = `https://t.me/${handle}?text=${encodeURIComponent(message)}`;
+
+    if (window.Telegram && Telegram.WebApp && Telegram.WebApp.openTelegramLink) {
+      Telegram.WebApp.openTelegramLink(link);
+    } else {
+      window.open(link, '_blank');
+    }
+  };
+})();
 </script></html>
