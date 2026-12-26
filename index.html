@@ -2428,4 +2428,100 @@
 })();
 </script>
 
-</body></html>
+</body>
+<script type="application/json" id="shopLists"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const KEY = 'morph_kz_lists_v1';
+  const saved = localStorage.getItem(KEY) || $('shopLists').textContent;
+  const lists = safeJsonParse(saved, null) || {
+    category: [...FILTER_CONFIG.category.options],
+    size: [...FILTER_CONFIG.size.options],
+    city: FILTER_CONFIG.city.options.map(c => ({ ...c }))
+  };
+  const titles = { category: 'Категории', size: 'Размеры', city: 'Города' };
+  const code = item => item.value || item;
+  const text = item => item.label || item;
+
+  $('adminListsPanel')?.remove();
+  const panel = document.createElement('div');
+  panel.id = 'adminListsPanel';
+  panel.className = 'space-y-3';
+  $('adminSettingsTab').appendChild(panel);
+
+  function el(tag, cls, content) {
+    const node = document.createElement(tag);
+    node.className = cls || '';
+    if (content) node.textContent = content;
+    if (tag === 'button') node.type = 'button';
+    return node;
+  }
+
+  function save() {
+    const json = JSON.stringify(lists).replace(/</g, '\\u003c');
+    $('shopLists').textContent = json;
+    localStorage.setItem(KEY, json);
+  }
+
+  function apply() {
+    for (const k in titles) FILTER_CONFIG[k].options = lists[k];
+
+    $('adminCategory').replaceChildren(...lists.category.map(c => new Option(c, c)));
+    $('adminCity').replaceChildren(...lists.city.map(c => new Option(c.label, c.value)));
+
+    state.adminForm.selectedSizes = state.adminForm.selectedSizes.filter(s => lists.size.includes(s));
+    $('adminSizePills').replaceChildren(...lists.size.map(s => {
+      const on = state.adminForm.selectedSizes.includes(s);
+      const b = el('button', 'size-pill px-3 py-1.5 rounded-xl border text-[12.5px] font-bold ' +
+        (on ? 'bg-[#0F0F10] text-[#C8F542] border-[#0F0F10]' : 'bg-white text-[#0F0F10] border-[#DCDCD5]'), s);
+      b.onclick = () => toggleAdminSize(s, b);
+      return b;
+    }));
+    updateSelectedSizesHint();
+    render();
+  }
+
+  function render() {
+    panel.replaceChildren(...Object.keys(titles).map(k => {
+      const box = el('div', 'bg-white border border-[#E2E1DB] rounded-2xl p-3.5');
+      box.appendChild(el('div', 'text-[13px] font-extrabold mb-2', titles[k]));
+
+      const chips = box.appendChild(el('div', 'flex flex-wrap gap-1.5 mb-2'));
+      lists[k].forEach((item, i) => {
+        const chip = el('button', 'px-3 py-1.5 rounded-xl bg-[#F3F2EE] text-[12.5px] font-bold', text(item) + ' ✕');
+        chip.onclick = () => {
+          if (lists[k].length === 1) return showToast('Нужен хотя бы один пункт');
+          if (state.filters[k] === code(item)) state.filters[k] = null;
+          lists[k].splice(i, 1);
+          save(); apply(); renderProducts();
+        };
+        chips.appendChild(chip);
+      });
+
+      const row = box.appendChild(el('div', 'flex gap-2'));
+      const cls = 'flex-1 min-w-0 bg-[#F3F2EE] rounded-xl px-3 py-2 text-[13px]';
+      const first = row.appendChild(el('input', cls));
+      first.placeholder = k === 'city' ? 'Код: ТРЗ' : 'Новое значение';
+      const second = k === 'city' ? row.appendChild(el('input', cls)) : null;
+      if (second) second.placeholder = 'Тараз';
+
+      const btn = row.appendChild(el('button', 'bg-[#0F0F10] text-[#C8F542] rounded-xl px-3.5 font-bold', '+'));
+      btn.onclick = () => {
+        const clean = v => v.replace(/['"<>&\\]/g, '').trim();
+        let value = clean(first.value);
+        if (k !== 'category') value = value.toUpperCase();
+        const name = second ? clean(second.value) : '';
+        if (!value || (second && !name)) return showToast('Заполни поле');
+        if (lists[k].some(x => code(x) === value)) return showToast('Уже есть');
+        lists[k].push(second ? { value, label: value + ' — ' + name } : value);
+        save(); apply();
+      };
+      return box;
+    }));
+  }
+
+  save();
+  apply();
+})();
+</script></html>
